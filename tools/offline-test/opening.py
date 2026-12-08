@@ -446,5 +446,56 @@ class HighlightTests(unittest.TestCase):
         """)
 
 
+class ZoomLevelsTests(unittest.TestCase):
+    """WorldMap.lua's OnCreateZoomLevels while the view is still 0 px across (#698): Blizzard's OnShow sets the
+    map before the window has its size, and OpenMap's levels, all scaled by the view's size, came out 0. Its
+    ResetZoom then set a scale of 0: "Scale must be > 0", tainted by OpenMap, on nearly every opening."""
+
+    def setUp(self):
+        self.lua = LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute("""
+            ZOOM_STEP, CITY_ZOOM, active, afterCombat, levelCount = 1.25, 1.5, true, false, nil
+            ns = { Safe = { Finite = function(...)
+                for i = 1, select("#", ...) do local v = select(i, ...) if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return false end end
+                return true
+            end } }
+            S = { Size = function() return 1000, 600 end, Rect = function() return 0, 1, 0, 1 end,
+                ArtSize = function() return 1000 end, IsBuilt = function() return true end }
+            function ExtrasBuilt() return true end
+            function InCombatLockdown() return false end
+            function Attach() end
+            mod = { db = { maxZoom = 8 } }
+            map = { IsShown = function() return true end }
+            sc = { w = 0, h = 0, mapID = 947 }
+            function sc:GetWidth() return self.w end
+            function sc:GetHeight() return self.h end
+            BLIZZARD = { { scale = 1, layerIndex = 1 } }   -- (Blizzard's own, guarded: a 0 scale made 1)
+        """)
+        for pattern, name in ((r"\nlocal function FitPx\(\)\n.*?\nend\n", "FitPx"),
+                              (r"\nlocal function LeastZoom\(\)\n.*?\nend\n", "LeastZoom"),
+                              (r"\nlocal function K\(mapID\)\n.*?\nend\n", "K"),
+                              (r"\nlocal function ScaleFor\(mapID, zoom\).*?\n", "ScaleFor"),
+                              (r"\nlocal function OnCreateZoomLevels\(self\)\n.*?\nend\n", "OnCreateZoomLevels")):
+            src = chunk(WORLDMAP, pattern, name).replace("local function", "function", 1)
+            self.lua.execute(src)
+
+    def levels(self):
+        self.lua.execute("sc.zoomLevels, sc.baseScale = BLIZZARD, 1 OnCreateZoomLevels(sc)")
+        return [z.scale for z in self.lua.eval("sc.zoomLevels").values()], self.lua.eval("sc.baseScale")
+
+    def test_no_zero_scale_while_the_view_has_no_size(self):
+        scales, base = self.levels()
+        self.assertEqual(scales, [1])                         # (Blizzard's levels stand for that call)
+        self.assertEqual(base, 1)
+        self.assertTrue(self.lua.eval("sc.zoomLevels == BLIZZARD"))
+
+    def test_ours_once_the_view_has_its_size(self):
+        self.lua.execute("sc.w, sc.h = 1000, 600")
+        scales, base = self.levels()
+        self.assertGreater(len(scales), 1)
+        self.assertTrue(all(s > 0 for s in scales))
+        self.assertAlmostEqual(base, scales[0])
+
+
 if __name__ == "__main__":
     unittest.main()

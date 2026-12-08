@@ -1,5 +1,15 @@
 # OpenMap changelog
 
+## Unreleased
+
+### Fixed
+
+- **No more "Scale must be > 0" errors opening the world map**: on v0.8.17, opening the world map with its key
+  could give that error on nearly every opening, with OpenMap named for it, and closing the map then gave a
+  second error from the game's world quest pins (#698). The game sets the map while the map has no width yet;
+  OpenMap's zoom levels were then all 0. OpenMap now leaves the game's own levels for that moment and puts its
+  own in once the map has its size.
+
 ## v0.8.17 (2026-12-05)
 
 ### New

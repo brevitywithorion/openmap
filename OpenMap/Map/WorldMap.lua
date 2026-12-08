@@ -1265,6 +1265,10 @@ local function OnCreateZoomLevels(self)
 	if S.Chart then S.Chart.Layout(self:GetWidth(), self:GetHeight()) end   -- (the sea chart for the view's shape)
 	-- (in combat Blizzard's own zoom levels stand: nothing of its map written then, CombatOver puts ours in)
 	if InCombatLockdown() then afterCombat = true return end
+	-- (the map 0 px across yet, Blizzard's OnShow setting the map: every level's scale would be 0 and its
+	-- ResetZoom "Scale must be > 0". Blizzard's levels stand; ours go in as the window gets its size, #698)
+	local fit = FitPx()
+	if not (ns.Safe.Finite(fit) and fit > 0) then return end
 	local levels = {}
 	local zoom = LeastZoom()
 	local deepest = mod.db.maxZoom * CITY_ZOOM               -- (the deepest anywhere: a city's)
